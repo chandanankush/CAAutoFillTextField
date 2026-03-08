@@ -6,200 +6,115 @@
 //  Copyright © 2016 Chandan SIngh. All rights reserved.
 //
 
-import Foundation
-import UIKit
+import SwiftUI
 
-public protocol CAAutoFillDelegate: AnyObject {
-    func caAutoTextFillBeginEditing()
-    func caAutoTextFillEndEditing()
-    func caAutoTextCanEdit() -> Bool
-}
+public struct CAAutoFillTextField: View {
 
-public class CAAutoFillTextField : UIView {
+    @Binding public var text: String
+    public let dataSource: [CAAutoCompleteObject]
+    public var canEdit: Bool
+    public var onBeginEditing: (() -> Void)?
+    public var onEndEditing: (() -> Void)?
 
-    private var autoCompleteArray = [CAAutoCompleteObject]()
-    private var tableCellHeight: CGFloat = 30
-    
-    public var dataSourceArray = [CAAutoCompleteObject]()
-    public var delegate: CAAutoFillDelegate?
-    private var latestTableHeight: CGFloat = 5.0
-    
-    lazy var txtField: UITextField = {
-        let txtFieldObj = UITextField(frame: CGRectMake(0, 0, 3, 22))
-        txtFieldObj.borderStyle = .roundedRect
-        txtFieldObj.autocorrectionType = .no
-        txtFieldObj.textAlignment = .left
-        txtFieldObj.contentVerticalAlignment = .center
-        txtFieldObj.autoresizingMask = .flexibleWidth
-        txtFieldObj.returnKeyType = .done
-        txtFieldObj.font = UIFont.systemFont(ofSize: 17.0)
-        txtFieldObj.textColor = .black
-        txtFieldObj.delegate = self
-        return txtFieldObj
-    }()
-    
-    lazy var autoCompleteTableView: UITableView = {
-        let autoCompleteTableViewObj = UITableView(frame: CGRectMake(0, 0, 3, latestTableHeight), style:.plain)
-        autoCompleteTableViewObj.isScrollEnabled = true
-        autoCompleteTableViewObj.isHidden = true
-        autoCompleteTableViewObj.autoresizingMask = .flexibleWidth
-        autoCompleteTableViewObj.estimatedRowHeight = tableCellHeight
-        autoCompleteTableViewObj.delegate = self
-        autoCompleteTableViewObj.dataSource = self
-        return autoCompleteTableViewObj
-    }()
-    
-    required init?(coder: NSCoder) {
-        super.init(coder: coder)
-        
-        self.addSubview(txtField)
-        self.addSubview(self.autoCompleteTableView)
+    @State private var suggestions: [CAAutoCompleteObject] = []
+    @FocusState private var isFocused: Bool
+
+    private let tableCellHeight: CGFloat = 44
+    private let maxVisibleRows = 3
+
+    public init(
+        text: Binding<String>,
+        dataSource: [CAAutoCompleteObject],
+        canEdit: Bool = true,
+        onBeginEditing: (() -> Void)? = nil,
+        onEndEditing: (() -> Void)? = nil
+    ) {
+        self._text = text
+        self.dataSource = dataSource
+        self.canEdit = canEdit
+        self.onBeginEditing = onBeginEditing
+        self.onEndEditing = onEndEditing
     }
 
-    required override init(frame: CGRect) {
-        super.init(frame: frame)
-        
-        self.addSubview(txtField)
-        self.addSubview(self.autoCompleteTableView)
-    }
-    
-    override public func layoutSubviews() {
-        super.layoutSubviews()
-        self.txtField.frame = self.bounds
-        self.autoCompleteTableView.frame = CGRectMake(txtField.frame.origin.x + 2, txtField.frame.origin.y + txtField.frame.size.height, frame.size.width - 2, latestTableHeight)
-        
-        debugPrint("self frame", frame)
-        debugPrint("txtField frame", self.txtField.frame)
-        debugPrint("autoCompleteTableView frame", self.autoCompleteTableView.frame)
-    }
-    
-    func updateTableViewFrame() {
-        var tableRect: CGRect
-        var baseViewRect: CGRect
-        if autoCompleteArray.count >= 3 {
-            latestTableHeight = (tableCellHeight * 3) + 30
-            tableRect = CGRectMake(autoCompleteTableView.frame.origin.x,
-                                   autoCompleteTableView.frame.origin.y,
-                                   autoCompleteTableView.frame.size.width,
-                                   tableCellHeight * 3)
-            baseViewRect = CGRectMake(self.frame.origin.x, 
-                                      self.frame.origin.y,
-                                      self.frame.size.width,
-                                      latestTableHeight)
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TextField("", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .disabled(!canEdit)
+                .submitLabel(.done)
+                .focused($isFocused)
+                .font(.system(size: 17))
+                .onChange(of: text) { newValue in
+                    filterSuggestions(for: newValue)
+                }
+                .onChange(of: isFocused) { focused in
+                    if focused {
+                        onBeginEditing?()
+                    } else {
+                        onEndEditing?()
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            suggestions = []
+                        }
+                    }
+                }
+                .onSubmit {
+                    isFocused = false
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        suggestions = []
+                    }
+                }
+
+            if !suggestions.isEmpty {
+                let visibleCount = min(suggestions.count, maxVisibleRows)
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(suggestions) { suggestion in
+                            Button(action: {
+                                text = suggestion.objName
+                                isFocused = false
+                                withAnimation(.easeInOut(duration: 0.3)) {
+                                    suggestions = []
+                                }
+                            }) {
+                                HStack {
+                                    Text(suggestion.objName)
+                                        .font(.system(size: 14))
+                                        .foregroundColor(.primary)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(height: tableCellHeight)
+                            }
+                            .buttonStyle(.plain)
+                            Divider()
+                        }
+                    }
+                }
+                .frame(height: CGFloat(visibleCount) * tableCellHeight)
+                .background(Color(.systemBackground))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4)
+                        .stroke(Color(.separator), lineWidth: 0.5)
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         }
+        .animation(.easeInOut(duration: 0.3), value: suggestions.isEmpty)
+    }
 
-        else if autoCompleteArray.count == 2 || autoCompleteArray.count == 1 {
-            latestTableHeight = (tableCellHeight * 2)
-            tableRect = CGRectMake(autoCompleteTableView.frame.origin.x,
-                                   autoCompleteTableView.frame.origin.y,
-                                   autoCompleteTableView.frame.size.width,
-                                   latestTableHeight)
-            baseViewRect = CGRectMake(self.frame.origin.x,
-                                      self.frame.origin.y,
-                                      self.frame.size.width,
-                                      (tableCellHeight * 2) + 30)
+    private func filterSuggestions(for input: String) {
+        guard !input.isEmpty else {
+            withAnimation(.easeInOut(duration: 0.3)) {
+                suggestions = []
+            }
+            return
         }
-
-        else {
-            latestTableHeight = 5
-            tableRect = CGRectMake(autoCompleteTableView.frame.origin.x,
-                                   autoCompleteTableView.frame.origin.y,
-                                   autoCompleteTableView.frame.size.width, latestTableHeight)
-            baseViewRect = CGRectMake(self.frame.origin.x,
-                                      self.frame.origin.y,
-                                      self.frame.size.width,
-                                      40)
+        let filtered = dataSource.filter {
+            $0.isSelectable && $0.objName.lowercased().contains(input.lowercased())
         }
-    
-        UIView.animate(withDuration: 0.5, delay: 0.5, options: [.curveEaseInOut], animations: {
-           // self.frame = baseViewRect
-            self.autoCompleteTableView.frame = tableRect
-        }, completion: { _ in
-            //debugPrint("Animation finished!")
-        })
-
-        if autoCompleteArray.count == 0 {
-            self.autoCompleteTableView.isHidden = true
-        } else {
-            self.autoCompleteTableView.isHidden = false
+        withAnimation(.easeInOut(duration: 0.3)) {
+            suggestions = filtered
         }
-        self.autoCompleteTableView.reloadData()
-    }
-   
-    // Take string from Search Textfield and compare it with autocomplete array
-    func searchAutocompleteEntriesWithSubstring(substring:String) {
-        autoCompleteArray.removeAll()
-        let filteredData = dataSourceArray.filter { $0.objName.lowercased().contains(substring.lowercased())}
-        autoCompleteArray.append(contentsOf: filteredData)
-        updateTableViewFrame()
-    }
-
-    func finishedSearching() {
-        self.resignFirstResponder()
-        autoCompleteArray.removeAll()
-        self.autoCompleteTableView.reloadData()
-    }
-}
-
-extension CAAutoFillTextField: UITableViewDataSource, UITableViewDelegate {
-    
-    // MARK: UITableViewDelegate methods
-    func numberOfSectionsInTableView(tableView:UITableView!) -> Int {
-        return 1
-    }
-
-    public func tableView(_ tableView:UITableView, numberOfRowsInSection section:Int) -> Int {
-        return autoCompleteArray.count
-    }
-
-    public func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        var cell:UITableViewCell! = nil
-        let AutoCompleteRowIdentifier:String! = "AutoCompleteRowIdentifier"
-        cell = tableView.dequeueReusableCell(withIdentifier: AutoCompleteRowIdentifier)
-        if cell == nil {
-            cell = UITableViewCell(style:.default, reuseIdentifier:AutoCompleteRowIdentifier)
-            cell.textLabel?.font = UIFont.systemFont(ofSize: 14.0)
-        }
-        let object:CAAutoCompleteObject! = autoCompleteArray[indexPath.row]
-        cell.textLabel?.text = object.objName
-        return cell
-    }
-
-    public func tableView(_ tableView:UITableView, didSelectRowAt indexPath:IndexPath) {
-        let object:CAAutoCompleteObject = autoCompleteArray[indexPath.row]
-        txtField.text = object.objName
-        self.finishedSearching()
-    }
-}
-
-
-extension CAAutoFillTextField: UITextFieldDelegate {
-    
-    public func textFieldDidBeginEditing(_ textField:UITextField) {
-        delegate?.caAutoTextFillBeginEditing()
-    }
-
-    public func textFieldDidEndEditing(_ textField:UITextField) {
-        delegate?.caAutoTextFillEndEditing()
-    }
-
-    public func textFieldShouldBeginEditing(_ textField: UITextField) -> Bool {
-        var didYES = false
-        if let anyInput = delegate?.caAutoTextCanEdit() {
-            didYES = anyInput
-        }
-        return didYES
-    }
-
-    public func textFieldShouldReturn(_ textField:UITextField) -> Bool {
-        textField.resignFirstResponder()
-        return false
-    }
-
-    public func textField(_ textField:UITextField, shouldChangeCharactersIn range:NSRange, replacementString string:String) -> Bool {
-        let currentTextFieldValue: String? = txtField.text
-        let substring = (currentTextFieldValue as NSString?)?.replacingCharacters(in: range, with: string) ?? ""
-        self.searchAutocompleteEntriesWithSubstring(substring: substring)
-        return true
     }
 }

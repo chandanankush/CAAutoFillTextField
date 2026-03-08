@@ -8,16 +8,17 @@
 
 import Foundation
 
-public class CAAutoCompleteObject {
+public struct CAAutoCompleteObject: Identifiable {
+    public let id: Int
+    public var objName: String
+    public var objID: Int
+    public var isSelectable: Bool
+    public var isDefaultSelected: Bool
 
-    var objName: String
-    var objID: Int
-    var isSelectable: Bool
-    var isDefaultSelected: Bool
-
-    required public init(objName: String, AndID obID: Int) {
+    public init(objName: String, objID: Int) {
         self.objName = objName
-        self.objID = obID
+        self.objID = objID
+        self.id = objID
         self.isSelectable = true
         self.isDefaultSelected = false
     }
