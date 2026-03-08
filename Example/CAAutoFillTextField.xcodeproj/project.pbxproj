@@ -527,9 +527,9 @@
 				PRODUCT_BUNDLE_IDENTIFIER = "org.cocoapods.demo.${PRODUCT_NAME:rfc1034identifier}";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_VERSION = 5.0;
 				WRAPPER_EXTENSION = app;
 			};
-				SWIFT_VERSION = 5.0;
 			name = Debug;
 		};
 		6003F5C1195388D20070C39A /* Release */ = {
