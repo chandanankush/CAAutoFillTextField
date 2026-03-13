@@ -7,7 +7,6 @@
 //
 
 import SwiftUI
-import CAAutoFillTextField
 
 struct ContentView: View {
 
@@ -82,5 +81,132 @@ struct ContentView: View {
 struct ContentView_Previews: PreviewProvider {
     static var previews: some View {
         ContentView()
+    }
+}
+
+struct CAAutoCompleteObject: Identifiable {
+    let objName: String
+    let objID: Int
+    let isSelectable: Bool
+
+    var id: Int { objID }
+
+    init(objName: String, objID: Int, isSelectable: Bool = true) {
+        self.objName = objName
+        self.objID = objID
+        self.isSelectable = isSelectable
+    }
+}
+
+struct CAAutoFillTextField: View {
+
+    @Binding var text: String
+    let dataSource: [CAAutoCompleteObject]
+    var canEdit: Bool
+    var onBeginEditing: (() -> Void)?
+    var onEndEditing: (() -> Void)?
+
+    @State private var suggestions: [CAAutoCompleteObject] = []
+    @FocusState private var isFocused: Bool
+
+    private let tableCellHeight: CGFloat = 44
+    private let maxVisibleRows = 3
+
+    init(
+        text: Binding<String>,
+        dataSource: [CAAutoCompleteObject],
+        canEdit: Bool = true,
+        onBeginEditing: (() -> Void)? = nil,
+        onEndEditing: (() -> Void)? = nil
+    ) {
+        self._text = text
+        self.dataSource = dataSource
+        self.canEdit = canEdit
+        self.onBeginEditing = onBeginEditing
+        self.onEndEditing = onEndEditing
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            TextField("", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .autocorrectionDisabled()
+                .disabled(!canEdit)
+                .submitLabel(.done)
+                .focused($isFocused)
+                .font(.system(size: 17))
+                .onChange(of: text) { newValue in
+                    filterSuggestions(for: newValue)
+                }
+                .onChange(of: isFocused) { focused in
+                    if focused {
+                        onBeginEditing?()
+                    } else {
+                        onEndEditing?()
+                        withAnimation(.easeInOut(duration: 0.3)) {
+                            suggestions = []
+                        }
+                    }
+                }
+                .onSubmit {
+                    isFocused = false
+                    withAnimation(.easeInOut(duration: 0.3)) {
+                        suggestions = []
+                    }
+                }
+
+            if !suggestions.isEmpty {
+                let visibleCount = min(suggestions.count, maxVisibleRows)
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(suggestions) { suggestion in
+                            Button {
+                                text = suggestion.objName
+                                isFocused = false
+                                withAnimation(.easeInOut(duration: 0.3)) {
+                                    suggestions = []
+                                }
+                            } label: {
+                                HStack {
+                                    Text(suggestion.objName)
+                                        .font(.system(size: 14))
+                                        .foregroundColor(.primary)
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(height: tableCellHeight)
+                            }
+                            .buttonStyle(.plain)
+                            Divider()
+                        }
+                    }
+                }
+                .frame(height: CGFloat(visibleCount) * tableCellHeight)
+                .background(Color(.systemBackground))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 4)
+                        .stroke(Color(.separator), lineWidth: 0.5)
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .animation(.easeInOut(duration: 0.3), value: suggestions.isEmpty)
+    }
+
+    private func filterSuggestions(for input: String) {
+        guard !input.isEmpty else {
+            withAnimation(.easeInOut(duration: 0.3)) {
+                suggestions = []
+            }
+            return
+        }
+
+        let filtered = dataSource.filter {
+            $0.isSelectable && $0.objName.lowercased().contains(input.lowercased())
+        }
+
+        withAnimation(.easeInOut(duration: 0.3)) {
+            suggestions = filtered
+        }
     }
 }
